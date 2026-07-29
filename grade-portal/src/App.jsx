@@ -912,7 +912,7 @@ export default function App() {
 
   async function load() {
     try {
-      const res = await window.storage.get(STORAGE_KEY, true);
+      const res = await supabase.from('grades').select();
       if (res && res.value) setData(JSON.parse(res.value));
       else { await window.storage.set(STORAGE_KEY, JSON.stringify(SEED), true); setData(SEED); }
     } catch (e) {
