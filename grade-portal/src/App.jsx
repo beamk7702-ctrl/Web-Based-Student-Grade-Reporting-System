@@ -3484,8 +3484,8 @@ function loadExternalScript(src) {
 }
 
 // Generates a real, downloadable PDF file directly in the browser (tested & reliable on mobile iOS & Android).
-// Clones the target report element to an off-screen fixed-width container (794px ~ A4 width) with crisp light styling,
-// ensuring mobile screen widths or dark mode do not distort or invert the output PDF.
+// Clones the target report element into an off-screen fixed-width container (794px ~ A4 width) with clean official white styling,
+// ensuring the output PDF fits perfectly on a single A4 page without slicing signatures or inverting colors in Dark Mode.
 async function downloadElementAsPdf(elementId, fileName) {
   if (!window.html2canvas) {
     await loadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
@@ -3496,32 +3496,23 @@ async function downloadElementAsPdf(elementId, fileName) {
   const el = document.getElementById(elementId);
   if (!el) throw new Error("ไม่พบเนื้อหาที่จะบันทึกเป็น PDF");
 
-  // Create an off-screen clone with exact desktop A4 dimensions & clean light colors
+  // Create an off-screen wrapper with explicit light background
+  const wrapper = document.createElement("div");
+  wrapper.style.position = "fixed";
+  wrapper.style.left = "-9999px";
+  wrapper.style.top = "0";
+  wrapper.style.zIndex = "-9999";
+  wrapper.style.width = "794px";
+  wrapper.style.background = "#ffffff";
+  wrapper.style.padding = "0";
+  wrapper.style.margin = "0";
+
+  // Create clone with dedicated official PDF export styling
   const clone = el.cloneNode(true);
   clone.id = `${elementId}-mobile-export-clone`;
-  clone.style.width = "794px";
-  clone.style.minWidth = "794px";
-  clone.style.maxWidth = "794px";
-  clone.style.position = "fixed";
-  clone.style.left = "-9999px";
-  clone.style.top = "0";
-  clone.style.zIndex = "-9999";
-  clone.style.background = "#ffffff";
-  clone.style.color = "#0f172a";
-  clone.style.padding = "40px";
-  clone.style.boxSizing = "border-box";
-  clone.style.borderRadius = "0";
-  clone.style.border = "none";
-  clone.style.boxShadow = "none";
-
-  // Force clean high-contrast light colors on clone (even if app is in Dark mode)
-  clone.style.setProperty("--surface", "#ffffff");
-  clone.style.setProperty("--bg", "#f8fafc");
-  clone.style.setProperty("--ink", "#0f172a");
-  clone.style.setProperty("--line", "#cbd5e1");
-  clone.style.setProperty("--muted", "#64748b");
-  clone.style.setProperty("--accent", "#1e3a8a");
-  document.body.appendChild(clone);
+  clone.className = "sp-grade-report-doc sp-pdf-export-mode";
+  wrapper.appendChild(clone);
+  document.body.appendChild(wrapper);
 
   let canvas;
   try {
@@ -3533,26 +3524,39 @@ async function downloadElementAsPdf(elementId, fileName) {
       windowWidth: 1024,
     });
   } finally {
-    document.body.removeChild(clone);
+    document.body.removeChild(wrapper);
   }
 
   const imgData = canvas.toDataURL("image/png");
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF("p", "mm", "a4");
   const pageWidth = 210, pageHeight = 297, margin = 8;
-  const usableWidth = pageWidth - margin * 2;
-  const usableHeight = pageHeight - margin * 2;
+  const usableWidth = pageWidth - margin * 2; // 194 mm
+  const usableHeight = pageHeight - margin * 2; // 281 mm
   const imgWidth = usableWidth;
   const imgHeight = (canvas.height * imgWidth) / canvas.width;
-  let heightLeft = imgHeight;
-  let position = margin;
-  pdf.addImage(imgData, "PNG", margin, position, imgWidth, imgHeight);
-  heightLeft -= usableHeight;
-  while (heightLeft > 0) {
-    position = margin - (imgHeight - heightLeft);
-    pdf.addPage();
+
+  // Single-page auto-fit: If content fits on 1 page or slightly exceeds (within 30% tolerance),
+  // scale to fit cleanly on EXACTLY 1 page! Prevents splitting signatures or creating duplicate empty pages!
+  if (imgHeight <= usableHeight * 1.3) {
+    const scale = Math.min(usableWidth / imgWidth, usableHeight / imgHeight);
+    const finalW = imgWidth * scale;
+    const finalH = imgHeight * scale;
+    const posX = (pageWidth - finalW) / 2;
+    const posY = margin + (usableHeight - finalH) / 4;
+    pdf.addImage(imgData, "PNG", posX, posY, finalW, finalH);
+  } else {
+    // For genuinely multi-page documents (e.g. many subjects spanning multiple pages)
+    let heightLeft = imgHeight;
+    let position = margin;
     pdf.addImage(imgData, "PNG", margin, position, imgWidth, imgHeight);
     heightLeft -= usableHeight;
+    while (heightLeft > 0) {
+      position = margin - (imgHeight - heightLeft);
+      pdf.addPage();
+      pdf.addImage(imgData, "PNG", margin, position, imgWidth, imgHeight);
+      heightLeft -= usableHeight;
+    }
   }
 
   // Handle Mobile Download (iOS Safari vs Android Chrome & Desktop)
@@ -4125,6 +4129,100 @@ function GlobalStyle() {
       .sp-profile-info-row { display:flex; align-items:center; gap:6px; padding:8px 0; border-bottom:1px solid var(--line); font-size:0.9rem; }
       .sp-profile-info-row:last-child { border-bottom:none; }
       .sp-report-date { text-align:right; font-size:0.78rem; color:var(--muted); margin-top:24px; }
+
+      /* PDF Export Clean Official White Paper Styling (Ensures perfect single A4 page fit & no dark inversion) */
+      .sp-pdf-export-mode {
+        width: 794px !important;
+        max-width: 794px !important;
+        min-width: 794px !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        margin: 0 !important;
+        padding: 24px 28px !important;
+        box-sizing: border-box !important;
+        font-family: 'Sarabun', sans-serif !important;
+      }
+      .sp-pdf-export-mode * { box-sizing: border-box !important; }
+      .sp-pdf-export-mode .sp-report-header {
+        border-bottom: 2px solid #0f172a !important;
+        padding-bottom: 12px !important;
+        margin-bottom: 14px !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        text-align: left !important;
+        gap: 16px !important;
+      }
+      .sp-pdf-export-mode .sp-report-seal { width: 64px !important; height: 64px !important; }
+      .sp-pdf-export-mode .sp-report-college-name { color: #0f172a !important; font-family: 'Kanit', sans-serif !important; font-size: 1.15rem !important; font-weight: 700 !important; }
+      .sp-pdf-export-mode .sp-report-subtitle { color: #475569 !important; font-size: 0.85rem !important; margin-top: 2px !important; }
+      .sp-pdf-export-mode .sp-report-student-info {
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 8px !important;
+        padding: 10px 14px !important;
+        margin-bottom: 16px !important;
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 6px 20px !important;
+        font-size: 0.88rem !important;
+        color: #0f172a !important;
+      }
+      .sp-pdf-export-mode .sp-report-label { color: #64748b !important; font-weight: 600 !important; }
+      .sp-pdf-export-mode .sp-table-responsive { overflow: visible !important; width: 100% !important; }
+      .sp-pdf-export-mode .sp-report-table { width: 100% !important; border-collapse: collapse !important; margin-bottom: 16px !important; }
+      .sp-pdf-export-mode .sp-report-table th {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 8px 10px !important;
+        font-size: 0.86rem !important;
+        font-weight: 700 !important;
+      }
+      .sp-pdf-export-mode .sp-report-table td {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 7px 10px !important;
+        font-size: 0.86rem !important;
+      }
+      .sp-pdf-export-mode .sp-report-summary {
+        display: flex !important;
+        flex-direction: row !important;
+        gap: 12px !important;
+        justify-content: flex-end !important;
+        margin-bottom: 24px !important;
+      }
+      .sp-pdf-export-mode .sp-report-summary-box {
+        background: #f8fafc !important;
+        border: 1.5px solid #1e3a8a !important;
+        border-radius: 8px !important;
+        padding: 8px 16px !important;
+        min-width: 110px !important;
+        text-align: center !important;
+      }
+      .sp-pdf-export-mode .sp-report-summary-label { color: #475569 !important; font-size: 0.72rem !important; margin-bottom: 2px !important; }
+      .sp-pdf-export-mode .sp-report-summary-value { color: #1e3a8a !important; font-family: 'IBM Plex Mono', monospace !important; font-size: 1.25rem !important; font-weight: 700 !important; }
+      .sp-pdf-export-mode .sp-report-signatures {
+        display: flex !important;
+        flex-direction: row !important;
+        justify-content: space-around !important;
+        margin-top: 14px !important;
+        gap: 16px !important;
+        text-align: center !important;
+        font-size: 0.84rem !important;
+        color: #0f172a !important;
+      }
+      .sp-pdf-export-mode .sp-report-sign-line .line {
+        border-top: 1px solid #0f172a !important;
+        width: 150px !important;
+        margin: 0 auto 8px !important;
+        padding-top: 36px !important;
+      }
+      .sp-pdf-export-mode .sp-report-date { text-align: right !important; font-size: 0.78rem !important; color: #64748b !important; margin-top: 14px !important; }
 
       @media print {
         .sp-sidebar-desktop, .sp-mobile-topbar, .sp-bell-wrap, .sp-navmenu-panel, .sp-about-panel,
